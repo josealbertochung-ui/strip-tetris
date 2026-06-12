@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>脱衣俄罗斯方块 - Strip Tetris</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700&family=Press+Start+2P&display=swap');
+        
+        :root {
+            --primary-pink: #ff69b4;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Noto Sans SC', system-ui, sans-serif;
+        }
+        
+        .game-title {
+            font-family: 'Press Start 2P', system-ui;
+            text-shadow: 0 0 10px #ff69b4, 0 0 20px #ff69b4;
+            letter-spacing: 2px;
+        }
+
+        .tetris-canvas {
+            border: 4px solid #ff69b4;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 105, 180, 0.5);
+            background: #0f0f23;
+        }
+
+        .character-img {
+            border: 4px solid #ff69b4;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+            transition: all 0.3s ease;
+            max-height: 420px;
+            width: auto;
+        }
+
+        .character-img.shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+
+        .clothing-item {
+            transition: all 0.3s ease;
+        }
+
+        .clothing-item.removed {
+            text-decoration: line-through;
+            opacity: 0.5;
+            color: #ff69b4;
+        }
+
+        .strip-log {
+            max-height: 120px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+        }
+
+        .modal {
+            animation: modalPop 0.3s ease-out;
+        }
+
+        @keyframes modalPop {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .tetris-cell {
+            transition: background-color 0.1s ease;
+        }
+
+        .flying-cloth {
+            position: absolute;
+            font-size: 18px;
+            color: #ff69b4;
+            pointer-events: none;
+            z-index: 100;
+            animation: flyOff 1.2s forwards;
+            text-shadow: 0 0 8px #fff;
+        }
+
+        @keyframes flyOff {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-180px) scale(0.6) rotate(40deg); opacity: 0; }
+        }
+
+        .game-container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .section-title {
+            font-size: 1.1rem;
+            letter-spacing: 1px;
+        }
+
+        .pixel-text {
+            font-family: 'Press Start 2P', system-ui;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body class="text-white">
+    <!-- Header -->
+    <div class="bg-[#0f0f23] border-b border-pink-500/30 py-4">
+        <div class="max-w-[1100px] mx-auto px-6 flex items-center justify-between">
+            <div class="flex items-center gap-x-4">
+                <i class="fa-solid fa-gamepad text-4xl text-pink-400"></i>
+                <div>
+                    <h1 class="game-title text-4xl font-bold text-pink-400">脱衣俄罗斯方块</h1>
+                    <p class="text-pink-300/70 text-sm -mt-1">Strip Tetris • 5位少女等你来脱</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-x-3 text-sm">
+                <div class="px-4 py-1.5 bg-white/5 rounded-full flex items-center gap-x-2">
+                    <i class="fa-solid fa-heart text-pink-400"></i>
+                    <span id="total-lines" class="font-mono">总消除: 0</span>
+                </div>
+                <div onclick="showGallery()" 
+                     class="cursor-pointer px-4 py-1.5 bg-pink-500/20 hover:bg-pink-500/40 transition-colors rounded-full flex items-center gap-x-2 text-pink-300">
+                    <i class="fa-solid fa-images"></i>
+                    <span>CG回忆画廊</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-[1100px] mx-auto px-6 pt-6 pb-10">
+        <!-- Level Header -->
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <div class="flex items-center gap-x-3">
+                    <div id="level-badge" 
+                         class="px-5 py-1.5 bg-gradient-to-r from-pink-500 to-purple-500 text-white text-sm font-bold rounded-full flex items-center gap-x-2 shadow-lg">
+                        <i class="fa-solid fa-star"></i>
+                        <span id="level-text">第 1 关 / 5</span>
+                    </div>
+                    <div id="level-name" class="text-2xl font-bold text-white">女仆小蓝</div>
+                </div>
+                <div id="level-desc" class="text-pink-300/80 ml-1 text-sm">经典女仆装 • 8件衣物待脱</div>
+            </div>
+            
+            <div class="flex items-center gap-x-2">
+                <button onclick="restartLevel()" 
+                        class="px-4 py-2 bg-white/10 hover:bg-white/20 transition-colors rounded-lg text-sm flex items-center gap-x-2">
+                    <i class="fa-solid fa-redo"></i>
+                    <span>重玩本关</span>
+                </button>
+                <button id="next-level-btn" onclick="goToNextLevel()" disabled
+                        class="px-5 py-2 bg-emerald-500/90 hover:bg-emerald-500 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors rounded-lg text-sm flex items-center gap-x-2 font-medium">
+                    <i class="fa-solid fa-arrow-right"></i>
+                    <span>下一关</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Game Area -->
+        <div class="game-container grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Tetris Board -->
+            <div class="lg:col-span-7 bg-[#0f0f23] rounded-2xl p-5 border border-pink-500/20">
+                <div class="flex items-center justify-between mb-3 px-1">
+                    <div class="flex items-center gap-x-4">
+                        <div>
+                            <div class="text-xs text-pink-400/70">分数</div>
+                            <div id="score" class="font-mono text-3xl font-bold text-white">000000</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-pink-400/70">消除行</div>
+                            <div id="lines-cleared" class="font-mono text-3xl font-bold text-pink-400">0</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-pink-400/70">速度</div>
+                            <div id="speed-level" class="font-mono text-3xl font-bold text-purple-400">1</div>
+                        </div>
+                    </div>
+                    
+                    <div class="text-right">
+                        <div class="text-xs text-pink-400/70 mb-0.5">下一个</div>
+                        <canvas id="next-canvas" width="110" height="110" class="bg-[#1a1a2e] rounded-lg border border-pink-500/30"></canvas>
+                    </div>
+                </div>
+                
+                <div class="flex justify-center">
+                    <canvas id="tetris-canvas" width="300" height="600" class="tetris-canvas"></canvas>
+                </div>
+                
+                <div class="mt-3 flex justify-center gap-x-2 text-xs">
+                    <div class="px-3 py-1 bg-white/5 rounded">← → 移动</div>
+                    <div class="px-3 py-1 bg-white/5 rounded">↑ 旋转</div>
+                    <div class="px-3 py-1 bg-white/5 rounded">↓ 软降</div>
+                    <div class="px-3 py-1 bg-white/5 rounded">空格 硬降</div>
+                    <div class="px-3 py-1 bg-white/5 rounded">P 暂停</div>
+                </div>
+            </div>
+
+            <!-- Character Panel -->
+            <div class="lg:col-span-5 bg-[#0f0f23] rounded-2xl p-5 border border-pink-500/20 flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <div class="text-pink-400 text-xs tracking-[2px]">CURRENT GIRL</div>
+                        <div id="char-name" class="text-2xl font-bold">女仆小蓝</div>
+                    </div>
+                    <div id="char-outfit" 
+                         class="px-3 py-1 text-xs bg-pink-500/20 text-pink-300 rounded-full self-start mt-1">
+                        经典女仆装
+                    </div>
+                </div>
+
+                <!-- Character Image -->
+                <div class="relative flex justify-center mb-4" id="character-wrapper">
+                    <img id="character-img" 
+                         src="level1_maid.jpg" 
+                         class="character-img max-h-[380px] object-contain rounded-xl shadow-2xl cursor-pointer"
+                         onclick="showCurrentCG()">
+                    <div id="nude-badge" 
+                         class="hidden absolute -top-2 -right-2 bg-gradient-to-r from-pink-500 to-red-500 text-white text-xs font-bold px-4 py-1 rounded-full shadow-lg items-center gap-x-1">
+                        <i class="fa-solid fa-heart mr-1"></i>
+                        <span>完全裸体</span>
+                    </div>
+                </div>
+
+                <!-- Progress -->
+                <div class="mb-3">
+                    <div class="flex justify-between text-xs mb-1.5 px-0.5">
+                        <div class="text-pink-300">脱衣进度</div>
+                        <div id="progress-text" class="font-mono text-pink-400">0 / 8 件</div>
+                    </div>
+                    <div class="h-3 bg-white/10 rounded-full overflow-hidden border border-pink-500/30">
+                        <div id="progress-bar" 
+                             class="h-full bg-gradient-to-r from-pink-400 via-pink-500 to-purple-500 transition-all duration-300 rounded-full"
+                             style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Remaining Clothes -->
+                <div class="mb-3 flex-1 min-h-[110px]">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div class="text-pink-300 text-sm">剩余衣物</div>
+                        <div id="remaining-count" class="text-xs px-2 py-0.5 bg-white/10 rounded">8 件</div>
+                    </div>
+                    <div id="remaining-list" 
+                         class="text-sm grid grid-cols-2 gap-x-2 gap-y-0.5 text-pink-100/90 max-h-[92px] overflow-y-auto pr-1">
+                        <!-- JS populated -->
+                    </div>
+                </div>
+
+                <!-- Strip Log -->
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <div class="text-pink-300 text-sm">脱衣记录</div>
+                        <div onclick="clearLog()" class="text-[10px] cursor-pointer text-pink-400/60 hover:text-pink-400">清空</div>
+                    </div>
+                    <div id="strip-log" 
+                         class="strip-log text-xs bg-black/40 border border-pink-500/20 rounded-lg p-2 h-[92px] text-pink-200/80 font-mono">
+                        <!-- populated by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Control Buttons -->
+        <div class="flex flex-wrap justify-center gap-3 mt-6">
+            <button onclick="startGame()" id="start-btn"
+                    class="px-8 py-3 bg-pink-500 hover:bg-pink-600 active:bg-pink-700 transition-all rounded-xl font-bold flex items-center gap-x-2 shadow-lg text-lg">
+                <i class="fa-solid fa-play mr-1"></i>
+                <span>开始游戏</span>
+            </button>
+            
+            <button onclick="togglePause()" id="pause-btn"
+                    class="px-6 py-3 bg-white/10 hover:bg-white/20 transition-colors rounded-xl font-medium flex items-center gap-x-2">
+                <i class="fa-solid fa-pause mr-1"></i>
+                <span>暂停 (P)</span>
+            </button>
+            
+            <button onclick="showGallery()"
+                    class="px-6 py-3 bg-purple-500/90 hover:bg-purple-600 transition-colors rounded-xl font-medium flex items-center gap-x-2">
+                <i class="fa-solid fa-images mr-1"></i>
+                <span>CG回忆画廊</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pause-modal" onclick="if (event.target.id === 'pause-modal') togglePause()" 
+         class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-[200]">
+        <div onclick="event.stopImmediatePropagation()" class="modal bg-[#1a1a2e] border border-pink-500/50 rounded-2xl p-8 w-full max-w-xs text-center">
+            <i class="fa-solid fa-pause text-5xl text-pink-400 mb-4"></i>
+            <h3 class="text-2xl font-bold mb-2">游戏已暂停</h3>
+            <p class="text-pink-300/70 mb-6 text-sm">按 P 键或点击按钮继续</p>
+            
+            <div class="flex flex-col gap-y-3">
+                <button onclick="togglePause()" 
+                        class="w-full py-3 bg-pink-500 hover:bg-pink-600 rounded-xl font-bold">继续游戏</button>
+                <button onclick="restartLevel(); document.getElementById('pause-modal').classList.add('hidden')" 
+                        class="w-full py-3 bg-white/10 hover:bg-white/20 rounded-xl">重新开始本关</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Level Complete Modal -->
+    <div id="complete-modal" onclick="if (event.target.id === 'complete-modal') hideCompleteModal()" 
+         class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-[200]">
+        <div onclick="event.stopImmediatePropagation()" class="modal bg-[#1a1a2e] border border-emerald-400/60 rounded-3xl p-8 w-full max-w-md">
+            <div class="text-center">
+                <div class="mx-auto w-16 h-16 bg-emerald-500/20 rounded-full flex items-center justify-center mb-4">
+                    <i class="fa-solid fa-check-circle text-emerald-400 text-5xl"></i>
+                </div>
+                <h2 class="text-3xl font-bold mb-1">本关完成！</h2>
+                <p id="complete-text" class="text-emerald-300 mb-6">你已经成功让少女完全脱光了～</p>
+                
+                <div class="flex gap-3">
+                    <button onclick="viewCurrentCG()" 
+                            class="flex-1 py-3.5 bg-gradient-to-r from-pink-500 to-purple-500 hover:brightness-110 transition-all rounded-2xl font-bold flex items-center justify-center gap-x-2">
+                        <i class="fa-solid fa-image"></i>
+                        <span>查看CG回忆</span>
+                    </button>
+                    <button id="next-btn-modal" onclick="goToNextLevelFromModal()"
+                            class="flex-1 py-3.5 bg-emerald-500 hover:bg-emerald-600 transition-all rounded-2xl font-bold flex items-center justify-center gap-x-2">
+                        <span>下一关</span>
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gallery Modal -->
+    <div id="gallery-modal" onclick="if (event.target.id === 'gallery-modal') hideGallery()" 
+         class="hidden fixed inset-0 bg-black/90 flex items-center justify-center z-[300] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="modal bg-[#1a1a2e] border border-pink-500/30 rounded-3xl w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col">
+            <div class="px-6 py-5 border-b border-pink-500/20 flex items-center justify-between">
+                <div>
+                    <h3 class="text-2xl font-bold flex items-center gap-x-3">
+                        <i class="fa-solid fa-images text-pink-400"></i> 
+                        <span>CG回忆画廊</span>
+                    </h3>
+                    <p class="text-sm text-pink-300/70">已解锁的少女裸体回忆</p>
+                </div>
+                <button onclick="hideGallery()" class="text-3xl leading-none text-pink-400/70 hover:text-pink-400">&times;</button>
+            </div>
+            
+            <div id="gallery-content" class="p-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5 overflow-y-auto flex-1">
+                <!-- Populated by JS -->
+            </div>
+            
+            <div class="px-6 py-4 bg-black/30 text-center text-xs text-pink-300/60 border-t border-pink-500/10">
+                每完成一关即可解锁对应少女的CG回忆
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== TAILWIND CONFIG ====================
+        function initTailwind() {
+            document.documentElement.style.setProperty('--accent', '#ff69b4');
+        }
+
+        // ==================== GAME DATA ====================
+        const levelsData = [
+            {
+                id: 1,
+                name: "女仆小蓝",
+                outfit: "经典女仆装",
+                image: "level1_maid.jpg",
+                description: "可爱蓝发女仆少女",
+                clothing: ["女仆头饰", "蓝发丝带", "女仆上衣", "白色围裙", "女仆短裙", "白色丝袜", "可爱内裤", "胸罩"],
+                requiredLines: 8
+            },
+            {
+                id: 2,
+                name: "精灵艾拉",
+                outfit: "休闲家居服",
+                image: "level2_elf.jpg",
+                description: "银发可爱精灵",
+                clothing: ["绿色斗篷", "黑色高领毛衣", "白色短裤", "大腿吊带", "内裤", "文胸", "蓝色耳环", "发饰"],
+                requiredLines: 7
+            },
+            {
+                id: 3,
+                name: "圣女莉娜",
+                outfit: "神圣修女袍",
+                image: "level3_nun.jpg",
+                description: "金发纯洁圣女",
+                clothing: ["修女白帽", "长款白袍", "金色腰带", "蓝色内衬", "内衣套装", "白色丝袜", "短靴"],
+                requiredLines: 7
+            },
+            {
+                id: 4,
+                name: "精灵菲娜",
+                outfit: "青龙旗袍",
+                image: "level4_qipao.jpg",
+                description: "银发旗袍精灵",
+                clothing: ["青色旗袍", "金边腰带", "红色绳结", "内裤", "胸罩", "白色过膝袜", "发筷"],
+                requiredLines: 6
+            },
+            {
+                id: 5,
+                name: "兔女郎小黑",
+                outfit: "性感兔女郎",
+                image: "level5_lingerie.jpg",
+                description: "黑发魅惑兔女郎",
+                clothing: ["兔耳发饰", "黑色皮质上衣", "蓝色胸罩", "黑色内裤", "吊带丝袜", "蕾丝手套"],
+                requiredLines: 6
+            }
+        ];
+
+        // ==================== GAME STATE ====================
+        let currentLevel = 0;
+        let maxUnlockedLevel = 0;
+        let unlockedCGs = [];
+
+        let board = [];
+        let currentPiece = null;
+        let nextPieceType = null;
+        let score = 0;
+        let linesClearedTotal = 0;
+        let speedLevel = 1;
+        let dropInterval = 800;
+        let lastDropTime = 0;
+        let isPaused = false;
+        let isGameRunning = false;
+        let gameOver = false;
+
+        let remainingClothes = [];
+        let removedClothes = [];
+        let currentLevelLinesCleared = 0;
+
+        let tetrisCtx = null;
+        let nextCtx = null;
+
+        const PIECE_TYPES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
+        
+        const PIECE_COLORS = {
+            'I': '#00f0f0',
+            'O': '#f0f000',
+            'T': '#a000f0',
+            'S': '#00f000',
+            'Z': '#f00000',
+            'J': '#0000f0',
+            'L': '#f0a000'
+        };
+
+        const PIECES = {
+            'I': [
+                [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]],
+                [[0,1,0,0], [0,1,0,0], [0,1,0,0], [0,1,0,0]],
+                [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]],
+                [[0,1,0,0], [0,1,0,0], [0,1,0,0], [0,1,0,0]]
+            ],
+            'O': [
+                [[1,1], [1,1]],
+                [[1,1], [1,1]],
+                [[1,1], [1,1]],
+                [[1,1], [1,1]]
+            ],
+            'T': [
+                [[0,1,0], [1,1,1], [0,0,0]],
+                [[0,1,0], [0,1,1], [0,1,0]],
+                [[0,0,0], [1,1,1], [0,1,0]],
+                [[0,1,0], [1,1,0], [0,1,0]]
+            ],
+            'S': [
+                [[0,1,1], [1,1,0], [0,0,0]],
+                [[0,1,0], [0,1,1], [0,0,1]],
+                [[0,0,0], [0,1,1], [1,1,0]],
+                [[1,0,0], [1,1,0], [0,1,0]]
+            ],
+            'Z': [
+                [[1,1,0], [0,1,1], [0,0,0]],
+                [[0,0,1], [0,1,1], [0,1,0]],
+                [[0,0,0], [1,1,0], [0,1,1]],
+                [[0,1,0], [1,1,0], [1,0,0]]
+            ],
+            'J': [
+                [[1,0,0], [1,1,1], [0,0,0]],
+                [[0,1,1], [0,1,0], [0,1,0]],
+                [[0,0,0], [1,1,1], [0,0,1]],
+                [[0,1,0], [0,1,0], [1,1,0]]
+            ],
+            'L': [
+                [[0,0,1], [1,1,1], [0,0,0]],
+                [[0,1,0], [0,1,0], [0,1,1]],
+                [[0,0,0], [1,1,1], [1,0,0]],
+                [[1,1,0], [0,1,0], [0,1,0]]
+            ]
+        };
+
+        const BOARD_WIDTH = 10;
+        const BOARD_HEIGHT = 20;
+        const CELL_SIZE = 30;
+
+        function padScore(num) {
+            return num.toString().padStart(6, '0');
+        }
+
+        function getCurrentLevelData() {
+            return levelsData[currentLevel];
+        }
+
+        function initBoard() {
+            board = Array.from({ length: BOARD_HEIGHT }, () => Array(BOARD_WIDTH).fill(0));
+        }
+
+        function createNewPiece() {
+            if (nextPieceType === null) {
+                nextPieceType = PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
+            }
+            
+            const type = nextPieceType;
+            nextPieceType = PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
+            
+            currentPiece = {
+                type: type,
+                x: Math.floor(BOARD_WIDTH / 2) - 1,
+                y: 0,
+                rotation: 0
+            };
+            
+            if (checkCollision(currentPiece)) {
+                endGame();
+            }
+            
+            drawNextPiece();
+        }
+
+        function getPieceShape(piece) {
+            return PIECES[piece.type][piece.rotation];
+        }
+
+        function checkCollision(piece) {
+            const shape = getPieceShape(piece);
+            for (let y = 0; y < shape.length; y++) {
+                for (let x = 0; x < shape[y].length; x++) {
+                    if (shape[y][x]) {
+                        const boardX = piece.x + x;
+                        const boardY = piece.y + y;
+                        
+                        if (boardX < 0 || boardX >= BOARD_WIDTH || 
+                            boardY >= BOARD_HEIGHT || 
+                            (boardY >= 0 && board[boardY][boardX] !== 0)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        function mergePieceToBoard() {
+            const shape = getPieceShape(currentPiece);
+            for (let y = 0; y < shape.length; y++) {
+                for (let x = 0; x < shape[y].length; x++) {
+                    if (shape[y][x]) {
+                        const boardY = currentPiece.y + y;
+                        const boardX = currentPiece.x + x;
+                        if (boardY >= 0) {
+                            board[boardY][boardX] = currentPiece.type;
+                        }
+                    }
+                }
+            }
+        }
+
+        function clearLines() {
+            let linesCleared = 0;
+            let newBoard = [];
+            
+            for (let y = 0; y < BOARD_HEIGHT; y++) {
+                if (board[y].every(cell => cell !== 0)) {
+                    linesCleared++;
+                } else {
+                    newBoard.push([...board[y]]);
+                }
+            }
+            
+            while (newBoard.length < BOARD_HEIGHT) {
+                newBoard.unshift(Array(BOARD_WIDTH).fill(0));
+            }
+            
+            board = newBoard;
+            
+            if (linesCleared > 0) {
+                const points = [0, 100, 300, 500, 800][linesCleared] * speedLevel;
+                score += points;
+                
+                linesClearedTotal += linesCleared;
+                currentLevelLinesCleared += linesCleared;
+                
+                updateUI();
+                
+                for (let i = 0; i < linesCleared; i++) {
+                    stripOneClothing();
+                }
+                
+                checkLevelComplete();
+                
+                if (linesClearedTotal % 10 === 0 && speedLevel < 15) {
+                    speedLevel++;
+                    dropInterval = Math.max(100, 800 - (speedLevel - 1) * 45);
+                    document.getElementById('speed-level').textContent = speedLevel;
+                }
+            }
+        }
+
+        function movePiece(dx, dy) {
+            if (!currentPiece || isPaused || !isGameRunning || gameOver) return false;
+            
+            const newPiece = { ...currentPiece, x: currentPiece.x + dx, y: currentPiece.y + dy };
+            
+            if (!checkCollision(newPiece)) {
+                currentPiece = newPiece;
+                return true;
+            }
+            return false;
+        }
+
+        function rotatePiece() {
+            if (!currentPiece || isPaused || !isGameRunning || gameOver) return;
+            
+            const newPiece = { ...currentPiece };
+            newPiece.rotation = (currentPiece.rotation + 1) % 4;
+            
+            if (!checkCollision(newPiece)) {
+                currentPiece = newPiece;
+                return;
+            }
+            
+            newPiece.x += 1;
+            if (!checkCollision(newPiece)) {
+                currentPiece = newPiece;
+                return;
+            }
+            
+            newPiece.x -= 2;
+            if (!checkCollision(newPiece)) {
+                currentPiece = newPiece;
+                return;
+            }
+        }
+
+        function hardDrop() {
+            if (!currentPiece || isPaused || !isGameRunning || gameOver) return;
+            
+            let dropDistance = 0;
+            while (!checkCollision({ ...currentPiece, y: currentPiece.y + 1 })) {
+                currentPiece.y++;
+                dropDistance++;
+            }
+            
+            if (dropDistance > 0) {
+                score += dropDistance * 2;
+            }
+            
+            lockPiece();
+        }
+
+        function softDrop() {
+            if (movePiece(0, 1)) {
+                score += 1;
+            }
+        }
+
+        function lockPiece() {
+            mergePieceToBoard();
+            clearLines();
+            createNewPiece();
+            updateUI();
+        }
+
+        function drawBoard() {
+            if (!tetrisCtx) return;
+            
+            tetrisCtx.fillStyle = '#0f0f23';
+            tetrisCtx.fillRect(0, 0, 300, 600);
+            
+            tetrisCtx.strokeStyle = '#2a2a4a';
+            tetrisCtx.lineWidth = 1;
+            for (let x = 0; x <= BOARD_WIDTH; x++) {
+                tetrisCtx.beginPath();
+                tetrisCtx.moveTo(x * CELL_SIZE, 0);
+                tetrisCtx.lineTo(x * CELL_SIZE, BOARD_HEIGHT * CELL_SIZE);
+                tetrisCtx.stroke();
+            }
+            for (let y = 0; y <= BOARD_HEIGHT; y++) {
+                tetrisCtx.beginPath();
+                tetrisCtx.moveTo(0, y * CELL_SIZE);
+                tetrisCtx.lineTo(BOARD_WIDTH * CELL_SIZE, y * CELL_SIZE);
+                tetrisCtx.stroke();
+            }
+            
+            for (let y = 0; y < BOARD_HEIGHT; y++) {
+                for (let x = 0; x < BOARD_WIDTH; x++) {
+                    if (board[y][x] !== 0) {
+                        const color = PIECE_COLORS[board[y][x]];
+                        tetrisCtx.fillStyle = color;
+                        tetrisCtx.fillRect(x * CELL_SIZE + 1, y * CELL_SIZE + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+                        
+                        tetrisCtx.fillStyle = 'rgba(255,255,255,0.3)';
+                        tetrisCtx.fillRect(x * CELL_SIZE + 1, y * CELL_SIZE + 1, CELL_SIZE - 2, 6);
+                    }
+                }
+            }
+            
+            if (currentPiece) {
+                const shape = getPieceShape(currentPiece);
+                const color = PIECE_COLORS[currentPiece.type];
+                
+                for (let y = 0; y < shape.length; y++) {
+                    for (let x = 0; x < shape[y].length; x++) {
+                        if (shape[y][x]) {
+                            const drawX = (currentPiece.x + x) * CELL_SIZE;
+                            const drawY = (currentPiece.y + y) * CELL_SIZE;
+                            
+                            if (drawY >= 0) {
+                                tetrisCtx.fillStyle = color;
+                                tetrisCtx.fillRect(drawX + 1, drawY + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+                                
+                                tetrisCtx.fillStyle = 'rgba(255,255,255,0.35)';
+                                tetrisCtx.fillRect(drawX + 1, drawY + 1, CELL_SIZE - 2, 5);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function drawNextPiece() {
+            if (!nextCtx || !nextPieceType) return;
+            
+            nextCtx.fillStyle = '#1a1a2e';
+            nextCtx.fillRect(0, 0, 110, 110);
+            
+            const shape = PIECES[nextPieceType][0];
+            const color = PIECE_COLORS[nextPieceType];
+            const size = 22;
+            const offsetX = (110 - shape[0].length * size) / 2;
+            const offsetY = (110 - shape.length * size) / 2;
+            
+            for (let y = 0; y < shape.length; y++) {
+                for (let x = 0; x < shape[y].length; x++) {
+                    if (shape[y][x]) {
+                        nextCtx.fillStyle = color;
+                        nextCtx.fillRect(offsetX + x * size + 1, offsetY + y * size + 1, size - 2, size - 2);
+                        
+                        nextCtx.fillStyle = 'rgba(255,255,255,0.3)';
+                        nextCtx.fillRect(offsetX + x * size + 1, offsetY + y * size + 1, size - 2, 4);
+                    }
+                }
+            }
+        }
+
+        function gameLoop(timestamp = 0) {
+            if (!isGameRunning || isPaused || gameOver) {
+                requestAnimationFrame(gameLoop);
+                return;
+            }
+            
+            if (!lastDropTime) lastDropTime = timestamp;
+            
+            const delta = timestamp - lastDropTime;
+            
+            if (delta > dropInterval) {
+                if (!movePiece(0, 1)) {
+                    lockPiece();
+                }
+                lastDropTime = timestamp;
+            }
+            
+            drawBoard();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function stripOneClothing() {
+            const levelData = getCurrentLevelData();
+            
+            if (remainingClothes.length === 0) {
+                flashCharacter();
+                addToLog("已经完全裸体了～");
+                return;
+            }
+            
+            const removedItem = remainingClothes.shift();
+            removedClothes.push(removedItem);
+            
+            flashCharacter();
+            createFlyingCloth(removedItem);
+            addToLog(`移除了 ${removedItem}`);
+            
+            updateClothingUI();
+            
+            checkLevelComplete();
+        }
+
+        function flashCharacter() {
+            const img = document.getElementById('character-img');
+            img.classList.add('shake');
+            setTimeout(() => {
+                img.classList.remove('shake');
+            }, 450);
+            
+            img.style.filter = 'brightness(1.15) saturate(1.2)';
+            setTimeout(() => {
+                img.style.filter = '';
+            }, 300);
+        }
+
+        function createFlyingCloth(itemName) {
+            const wrapper = document.getElementById('character-wrapper');
+            if (!wrapper) return;
+            
+            const cloth = document.createElement('div');
+            cloth.className = 'flying-cloth';
+            cloth.style.left = (Math.random() * 60 + 20) + '%';
+            cloth.style.top = '45%';
+            
+            const emojis = ['👙', '🩱', '🧦', '🎀', '👗', '🩳', '🧤', '💋'];
+            cloth.innerHTML = emojis[Math.floor(Math.random() * emojis.length)] + ' ' + itemName.substring(0, 2);
+            
+            wrapper.appendChild(cloth);
+            
+            setTimeout(() => {
+                if (cloth.parentNode) cloth.parentNode.removeChild(cloth);
+            }, 1300);
+        }
+
+        function updateClothingUI() {
+            const levelData = getCurrentLevelData();
+            const total = levelData.clothing.length;
+            const removed = removedClothes.length;
+            const remaining = remainingClothes.length;
+            
+            const percent = Math.min(100, Math.floor((removed / total) * 100));
+            document.getElementById('progress-bar').style.width = percent + '%';
+            document.getElementById('progress-text').textContent = `${removed} / ${total} 件`;
+            
+            document.getElementById('remaining-count').textContent = `${remaining} 件`;
+            
+            const listEl = document.getElementById('remaining-list');
+            listEl.innerHTML = '';
+            
+            if (remaining === 0) {
+                const done = document.createElement('div');
+                done.className = 'col-span-2 text-center py-2 text-emerald-400 text-sm';
+                done.innerHTML = '<i class="fa-solid fa-check-circle mr-1"></i> 已完全脱光！';
+                listEl.appendChild(done);
+            } else {
+                remainingClothes.forEach((item) => {
+                    const div = document.createElement('div');
+                    div.className = `clothing-item px-2 py-0.5 text-xs bg-white/5 rounded flex items-center gap-x-1.5`;
+                    div.innerHTML = `<i class="fa-solid fa-tshirt text-pink-400/70 fa-xs"></i> <span>${item}</span>`;
+                    listEl.appendChild(div);
+                });
+            }
+            
+            const nudeBadge = document.getElementById('nude-badge');
+            if (remaining === 0) {
+                nudeBadge.classList.remove('hidden');
+                nudeBadge.classList.add('flex');
+            } else {
+                nudeBadge.classList.add('hidden');
+                nudeBadge.classList.remove('flex');
+            }
+        }
+
+        function addToLog(message) {
+            const log = document.getElementById('strip-log');
+            const entry = document.createElement('div');
+            entry.className = 'py-0.5 border-b border-pink-500/10 last:border-0 flex items-center gap-x-2';
+            entry.innerHTML = `<span class="text-pink-400">•</span> <span>${message}</span>`;
+            log.appendChild(entry);
+            
+            log.scrollTop = log.scrollHeight;
+            
+            while (log.children.length > 6) {
+                log.removeChild(log.firstChild);
+            }
+        }
+
+        function clearLog() {
+            document.getElementById('strip-log').innerHTML = '';
+        }
+
+        function checkLevelComplete() {
+            const levelData = getCurrentLevelData();
+            
+            if (removedClothes.length >= levelData.requiredLines || remainingClothes.length === 0) {
+                if (!unlockedCGs.includes(levelData.id)) {
+                    unlockedCGs.push(levelData.id);
+                    maxUnlockedLevel = Math.max(maxUnlockedLevel, currentLevel);
+                }
+                
+                isGameRunning = false;
+                gameOver = true;
+                
+                setTimeout(() => {
+                    showCompleteModal();
+                }, 600);
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = padScore(score);
+            document.getElementById('lines-cleared').textContent = currentLevelLinesCleared;
+            document.getElementById('total-lines').innerHTML = `总消除: <span class="font-mono">${linesClearedTotal}</span>`;
+            document.getElementById('speed-level').textContent = speedLevel;
+        }
+
+        function loadLevel(levelIndex) {
+            currentLevel = levelIndex;
+            const data = getCurrentLevelData();
+            
+            initBoard();
+            score = 0;
+            currentLevelLinesCleared = 0;
+            speedLevel = 1;
+            dropInterval = 800;
+            gameOver = false;
+            isPaused = false;
+            
+            remainingClothes = [...data.clothing];
+            removedClothes = [];
+            
+            document.getElementById('level-text').textContent = `第 ${data.id} 关 / 5`;
+            document.getElementById('level-name').textContent = data.name;
+            document.getElementById('level-desc').textContent = `${data.description} • ${data.clothing.length}件衣物待脱`;
+            document.getElementById('char-name').textContent = data.name;
+            document.getElementById('char-outfit').textContent = data.outfit;
+            
+            const img = document.getElementById('character-img');
+            img.src = data.image;
+            img.onclick = () => showCurrentCG();
+            
+            document.getElementById('nude-badge').classList.add('hidden');
+            document.getElementById('nude-badge').classList.remove('flex');
+            
+            document.getElementById('progress-bar').style.width = '0%';
+            document.getElementById('progress-text').textContent = `0 / ${data.clothing.length} 件`;
+            document.getElementById('remaining-count').textContent = `${data.clothing.length} 件`;
+            
+            const listEl = document.getElementById('remaining-list');
+            listEl.innerHTML = '';
+            remainingClothes.forEach(item => {
+                const div = document.createElement('div');
+                div.className = `clothing-item px-2 py-0.5 text-xs bg-white/5 rounded flex items-center gap-x-1.5`;
+                div.innerHTML = `<i class="fa-solid fa-tshirt text-pink-400/70 fa-xs"></i> <span>${item}</span>`;
+                listEl.appendChild(div);
+            });
+            
+            document.getElementById('strip-log').innerHTML = '<div class="text-[10px] text-pink-400/50 py-1">开始消除行来脱掉衣物...</div>';
+            
+            nextPieceType = null;
+            
+            const nextBtn = document.getElementById('next-level-btn');
+            if (currentLevel < maxUnlockedLevel) {
+                nextBtn.disabled = false;
+            } else {
+                nextBtn.disabled = true;
+            }
+            
+            updateUI();
+            drawBoard();
+            drawNextPiece();
+        }
+
+        function startGame() {
+            if (isGameRunning) return;
+            
+            const startBtn = document.getElementById('start-btn');
+            
+            if (!currentPiece) {
+                initBoard();
+                createNewPiece();
+                drawBoard();
+                drawNextPiece();
+            }
+            
+            isGameRunning = true;
+            isPaused = false;
+            gameOver = false;
+            lastDropTime = 0;
+            
+            startBtn.innerHTML = `<i class="fa-solid fa-redo mr-2"></i> <span>重新开始</span>`;
+            startBtn.onclick = () => restartLevel();
+            
+            requestAnimationFrame(gameLoop);
+            
+            document.getElementById('tetris-canvas').focus();
+        }
+
+        function togglePause() {
+            if (!isGameRunning || gameOver) return;
+            
+            isPaused = !isPaused;
+            const modal = document.getElementById('pause-modal');
+            
+            if (isPaused) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+                lastDropTime = performance.now();
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function restartLevel() {
+            const modal = document.getElementById('pause-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+            
+            document.getElementById('complete-modal').classList.add('hidden');
+            document.getElementById('complete-modal').classList.remove('flex');
+            
+            loadLevel(currentLevel);
+            
+            setTimeout(() => {
+                startGame();
+            }, 80);
+        }
+
+        function goToNextLevel() {
+            if (currentLevel >= 4) {
+                alert('恭喜！你已经通关所有 5 关！可以在CG画廊中回顾所有回忆～');
+                return;
+            }
+            
+            if (currentLevel < maxUnlockedLevel) {
+                loadLevel(currentLevel + 1);
+                startGame();
+            }
+        }
+
+        function goToNextLevelFromModal() {
+            hideCompleteModal();
+            if (currentLevel < 4) {
+                loadLevel(currentLevel + 1);
+                setTimeout(() => {
+                    startGame();
+                }, 120);
+            }
+        }
+
+        function showCompleteModal() {
+            const modal = document.getElementById('complete-modal');
+            const data = getCurrentLevelData();
+            
+            document.getElementById('complete-text').innerHTML = 
+                `你已经成功让 <span class="font-bold text-emerald-300">${data.name}</span> 完全脱光了！<br>这是属于你们的秘密回忆～`;
+            
+            const nextBtn = document.getElementById('next-btn-modal');
+            if (currentLevel < 4) {
+                nextBtn.style.display = 'flex';
+            } else {
+                nextBtn.style.display = 'none';
+            }
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            
+            if (currentLevel < 4) {
+                document.getElementById('next-level-btn').disabled = false;
+            }
+        }
+
+        function hideCompleteModal() {
+            const modal = document.getElementById('complete-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function viewCurrentCG() {
+            hideCompleteModal();
+            showCurrentCG();
+        }
+
+        function showCurrentCG() {
+            const data = getCurrentLevelData();
+            const isNude = remainingClothes.length === 0 || unlockedCGs.includes(data.id);
+            
+            const modalHTML = `
+                <div onclick="this.remove()" class="fixed inset-0 bg-black/90 flex items-center justify-center z-[400] p-4">
+                    <div onclick="event.stopImmediatePropagation()" class="max-w-2xl w-full bg-[#1a1a2e] rounded-3xl overflow-hidden border border-pink-500/30 shadow-2xl">
+                        <div class="px-6 py-4 bg-black/40 flex items-center justify-between">
+                            <div>
+                                <div class="flex items-center gap-x-3">
+                                    <span class="text-pink-400 text-sm">CG回忆 #${data.id}</span>
+                                    <span class="font-bold text-xl">${data.name}</span>
+                                </div>
+                                <div class="text-pink-300/70 text-sm">${isNude ? '完全裸体状态' : data.outfit}</div>
+                            </div>
+                            <button onclick="event.target.closest('.fixed').remove()" class="text-4xl leading-none text-pink-400/70 hover:text-pink-400 px-2">&times;</button>
+                        </div>
+                        
+                        <div class="p-6 flex justify-center bg-[#0f0f23]">
+                            <img src="${data.image}" class="max-h-[70vh] rounded-2xl shadow-xl border border-pink-500/20" style="max-width: 520px; width: 100%;">
+                        </div>
+                        
+                        <div class="px-6 py-5 bg-black/30 text-center">
+                            <p class="text-pink-200/90 text-sm">
+                                ${isNude ? 
+                                    `在这一关，你帮助${data.name}脱下了所有衣物。<br>这是她赤裸着身体的珍贵回忆...` : 
+                                    `完成本关即可解锁${data.name}的完全裸体CG回忆`}
+                            </p>
+                            ${isNude ? 
+                                `<div class="mt-3 text-xs text-pink-400/70">感谢你的努力～ 她现在属于你了</div>` : 
+                                ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', modalHTML);
+        }
+
+        function showGallery() {
+            const modal = document.getElementById('gallery-modal');
+            const content = document.getElementById('gallery-content');
+            content.innerHTML = '';
+            
+            if (unlockedCGs.length === 0) {
+                content.innerHTML = `
+                    <div class="col-span-full text-center py-12">
+                        <i class="fa-solid fa-lock text-5xl text-pink-400/40 mb-4"></i>
+                        <p class="text-pink-300/70">还没有解锁任何CG回忆<br>请先完成关卡来收集少女们的秘密</p>
+                    </div>
+                `;
+            } else {
+                unlockedCGs.sort((a,b) => a - b).forEach(levelId => {
+                    const data = levelsData.find(l => l.id === levelId);
+                    if (!data) return;
+                    
+                    const card = document.createElement('div');
+                    card.className = 'group cursor-pointer bg-[#111827] border border-pink-500/20 hover:border-pink-400/60 rounded-2xl overflow-hidden transition-all';
+                    card.innerHTML = `
+                        <div class="relative">
+                            <img src="${data.image}" class="w-full aspect-[4/3.2] object-cover group-hover:scale-[1.03] transition-transform">
+                            <div class="absolute top-3 right-3 bg-black/70 text-pink-300 text-[10px] px-2.5 py-0.5 rounded-full flex items-center gap-x-1">
+                                <i class="fa-solid fa-heart fa-xs"></i>
+                                <span>已解锁</span>
+                            </div>
+                        </div>
+                        <div class="p-3.5">
+                            <div class="font-bold">${data.name}</div>
+                            <div class="text-xs text-pink-400/80">${data.outfit}</div>
+                            <div class="text-[10px] text-emerald-400/90 mt-1">第 ${data.id} 关完成</div>
+                        </div>
+                    `;
+                    
+                    card.onclick = () => {
+                        hideGallery();
+                        setTimeout(() => {
+                            const viewModal = document.createElement('div');
+                            viewModal.innerHTML = `
+                                <div onclick="this.remove()" class="fixed inset-0 bg-black/90 flex items-center justify-center z-[400] p-4">
+                                    <div onclick="event.stopImmediatePropagation()" class="max-w-2xl w-full bg-[#1a1a2e] rounded-3xl overflow-hidden border border-pink-500/30">
+                                        <div class="px-5 py-3.5 flex justify-between items-center bg-black/40">
+                                            <div class="font-bold">${data.name} 的回忆</div>
+                                            <button onclick="event.target.closest('.fixed').remove()" class="text-pink-400 text-3xl leading-none px-1">&times;</button>
+                                        </div>
+                                        <div class="p-5 flex justify-center">
+                                            <img src="${data.image}" class="max-h-[68vh] rounded-2xl shadow-xl">
+                                        </div>
+                                        <div class="text-center text-sm text-pink-300/80 pb-5">她已经完全属于你了...</div>
+                                    </div>
+                                </div>
+                            `;
+                            document.body.appendChild(viewModal.firstElementChild);
+                        }, 180);
+                    };
+                    
+                    content.appendChild(card);
+                });
+            }
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function hideGallery() {
+            const modal = document.getElementById('gallery-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function endGame() {
+            gameOver = true;
+            isGameRunning = false;
+            
+            const img = document.getElementById('character-img');
+            img.style.filter = 'grayscale(0.6) brightness(0.85)';
+            
+            setTimeout(() => {
+                if (confirm('游戏结束！是否重新开始本关？')) {
+                    img.style.filter = '';
+                    restartLevel();
+                } else {
+                    img.style.filter = '';
+                }
+            }, 300);
+        }
+
+        function setupKeyboardControls() {
+            document.addEventListener('keydown', (e) => {
+                if (!isGameRunning || isPaused || gameOver) {
+                    if (e.key.toLowerCase() === 'p' && isGameRunning) {
+                        togglePause();
+                    }
+                    return;
+                }
+                
+                switch (e.key) {
+                    case 'ArrowLeft':
+                        e.preventDefault();
+                        movePiece(-1, 0);
+                        drawBoard();
+                        break;
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        movePiece(1, 0);
+                        drawBoard();
+                        break;
+                    case 'ArrowDown':
+                        e.preventDefault();
+                        softDrop();
+                        drawBoard();
+                        break;
+                    case 'ArrowUp':
+                        e.preventDefault();
+                        rotatePiece();
+                        drawBoard();
+                        break;
+                    case ' ':
+                        e.preventDefault();
+                        hardDrop();
+                        drawBoard();
+                        break;
+                    case 'p':
+                    case 'P':
+                        e.preventDefault();
+                        togglePause();
+                        break;
+                }
+            });
+            
+            const canvas = document.getElementById('tetris-canvas');
+            canvas.setAttribute('tabindex', '0');
+            canvas.addEventListener('click', () => canvas.focus());
+        }
+
+        function initGame() {
+            initTailwind();
+            
+            const tetrisCanvas = document.getElementById('tetris-canvas');
+            tetrisCtx = tetrisCanvas.getContext('2d');
+            
+            const nextCanvas = document.getElementById('next-canvas');
+            nextCtx = nextCanvas.getContext('2d');
+            
+            initBoard();
+            
+            loadLevel(0);
+            
+            setupKeyboardControls();
+            
+            drawBoard();
+            
+            setTimeout(() => {
+                const log = document.getElementById('strip-log');
+                log.innerHTML = '<div class="text-[10px] text-pink-400/60 py-1">按「开始游戏」后使用方向键操作方块<br>每消除一行，少女就会脱掉一件衣服</div>';
+            }, 600);
+            
+            document.querySelector('.game-title').addEventListener('click', () => {
+                if (confirm('要直接跳转到任意关卡吗？（仅测试用）')) {
+                    const lvl = prompt('输入关卡 1-5:');
+                    if (lvl && lvl >=1 && lvl <=5) {
+                        loadLevel(parseInt(lvl) - 1);
+                    }
+                }
+            });
+            
+            document.getElementById('next-level-btn').disabled = true;
+            
+            console.log('%c[脱衣俄罗斯方块] 游戏已初始化完成', 'color:#ff69b4');
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
